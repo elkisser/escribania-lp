@@ -45,20 +45,19 @@ Desarrollada bajo una estética profesional y sobria, la herramienta busca elimi
 
 ## ⚡ Mantenimiento Activo de Supabase (Keep-Alive)
 
-El mantenimiento se ejecuta con **Vercel Cron**, sin GitHub Actions y sin depender de una computadora encendida.
+El mantenimiento se ejecuta **todos los días** mediante **Vercel Cron** (y además puede llamarse desde cualquier servicio externo de cron como respaldo).
 
-- `vercel.json` programa un `GET` a `https://<dominio-de-produccion>/api/keep-alive` con la expresión `0 12 */3 * *`.
-- El endpoint consulta la tabla `tramites_08` de Supabase por HTTPS, sin modificar datos ni devolver registros. La consulta tiene un límite de 15 segundos.
-- El horario es 12:00 UTC (09:00 de Argentina; en Hobby puede ejecutarse dentro de esa hora). Se ejecuta los días 1, 4, 7, … de cada mes: no representa un intervalo exacto de 72 horas y al cambiar de mes puede haber un intervalo menor.
+- `vercel.json` programa un `GET` diario a `https://<dominio-de-produccion>/api/keep-alive` con la expresión `0 12 * * *` (12:00 UTC / 09:00 Argentina, permitido en Vercel Hobby).
+- El endpoint ejecuta consultas `GET` reales sin caché contra PostgreSQL (`tramites_08` y `usuarios`, sin `{ head: true }`) y no devuelve datos sensibles en la respuesta.
+- Opcionalmente, si se ejecuta el script `supabase_keep_alive.sql` una sola vez en el SQL Editor de Supabase, el endpoint también realiza una escritura (`UPSERT`) sobre una única fila en `keep_alive_heartbeat` para garantizar actividad de escritura diaria.
 
-### Activación en Vercel
+### Activación y verificación en Vercel
 
 1. Configurar `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` en las variables de entorno de **Production** del proyecto.
-2. Se recomienda configurar también `CRON_SECRET` con un valor aleatorio de al menos 16 caracteres. Vercel lo envía automáticamente como `Authorization: Bearer <CRON_SECRET>` y el endpoint rechaza peticiones sin ese token cuando está configurado.
-3. Desplegar estos cambios a **producción**. El cron se registra con ese despliegue; no se activa ejecutando la aplicación localmente ni en un preview.
-4. En **Settings → Cron Jobs**, verificar que `/api/keep-alive` esté habilitado y usar **Run** para probarlo. Revisar los logs: una consulta correcta responde `200` con `success: true`; los errores de configuración o de Supabase responden `503` o `500`.
-
-Esta consulta busca reducir la inactividad; no garantiza que Supabase nunca pause el proyecto. Si ya está pausado, debe reactivarse desde Supabase antes de probar el cron.
+2. Si se configura `CRON_SECRET`, Vercel lo envía automáticamente como `Authorization: Bearer <CRON_SECRET>` (y servicios externos también pueden enviarlo como `?token=<CRON_SECRET>`).
+3. Desplegar estos cambios a **producción** para que se actualice el cron diario.
+4. En **Settings → Cron Jobs**, verificar que `/api/keep-alive` figure habilitado con `0 12 * * *` y presionar **Run** para confirmar que responda `200` con `success: true`.
+5. (Opcional, doble respaldo) Configurar una petición `GET` diaria en un servicio gratuito como [cron-job.org](https://cron-job.org) apuntando a `https://<tu-dominio>/api/keep-alive`.
 
 Referencias: [Vercel Cron](https://vercel.com/docs/cron-jobs) y [gestión y protección del cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs).
 
